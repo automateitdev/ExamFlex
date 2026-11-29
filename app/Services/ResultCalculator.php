@@ -219,6 +219,8 @@ class ResultCalculator
             $letterGradeWithout = $failed
                 ? $this->failGradeLabel($gradeRules)
                 : $this->getGrade($percentageWithoutOptional, $gradeRules);
+            // Both columns show the same grade in this view.
+            $letterGradeWith = $letterGradeWithout;
         }
 
         // === Assessment Attendance / Co-curricular Additions ===
