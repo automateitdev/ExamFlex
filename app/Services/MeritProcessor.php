@@ -46,10 +46,12 @@ class MeritProcessor
         if ($rank1Students->count() > 1) {
             $isSequential = $this->isSequential($meritType);
             if ($isSequential) {
-                Log::error('PROBLEM: Multiple students with rank 1!', $rank1Students->toArray());
+                //new update
+                Log::error('PROBLEM: Multiple students with rank 1!', ['student_ids' => $rank1Students->pluck('student_id')->all()]);
             }
         } else {
-            Log::info('OK: Only one student with rank 1', $rank1Students->toArray());
+            //new update
+            Log::info('OK: Only one student with rank 1', ['student_ids' => $rank1Students->pluck('student_id')->all()]);
         }
 
         $all = collect($allRanked);
@@ -348,7 +350,10 @@ class MeritProcessor
             $gpa       = $this->getGpa($student);
             $primary   = $gpaPriority ? $gpa : $totalMark;
 
-            if ($sequential) {
+            if (($student['result_status'] ?? null) !== 'Pass') {
+                // Failed students get no merit position (0). Pass sorts first, so this never shifts passing ranks.
+                $currentRank = 0;
+            } elseif ($sequential) {
                 // Sequential: rank = 1,2,3,4,... (no duplicates)
                 $currentRank = $rankCounter;
                 $lastRank    = $currentRank;

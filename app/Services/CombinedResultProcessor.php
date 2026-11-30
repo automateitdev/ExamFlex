@@ -179,7 +179,7 @@ class CombinedResultProcessor
         }
 
         if (!empty($missingExams)) {
-            return $this->buildMissingExamResult($student, $exams, $perExam, $missingExams);
+            return $this->buildMissingExamResult($student, $exams, $perExam, $missingExams, $gradeRules);
         }
 
         $lastExam = $exams->last();
@@ -223,6 +223,12 @@ class CombinedResultProcessor
         $totalMark = round2($totalMark);
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
+        // A failed student always shows GPA 0 and letter F, whatever the subject-level average.
+        if ($resultStatus === 'Fail') {
+            $gpa = 0.0;
+            $letterGrade = $this->failGrade($gradeRules);
+        }
+
         return [
             'student_id' => $student['student_id'] ?? null,
             'student_name' => $student['student_name'] ?? 'N/A',
@@ -240,7 +246,7 @@ class CombinedResultProcessor
         ];
     }
 
-    private function buildMissingExamResult(array $student, Collection $exams, array $perExam, array $missingExams): array
+    private function buildMissingExamResult(array $student, Collection $exams, array $perExam, array $missingExams, Collection $gradeRules): array
     {
         $subjectGroups = $this->collectSubjectGroups($exams, $perExam);
 
@@ -259,7 +265,7 @@ class CombinedResultProcessor
                     'subject_name' => $meta['subject_name'],
                     'is_combined' => false,
                     'final_mark' => null,
-                    'grade' => 'F',
+                    'grade' => $this->failGrade($gradeRules),
                     'is_pass' => false,
                 ];
         }
@@ -271,10 +277,10 @@ class CombinedResultProcessor
             'subjects' => $subjects,
             'total_mark_without_optional' => null,
             'gpa_without_optional' => format2(0),
-            'letter_grade_without_optional' => 'F',
+            'letter_grade_without_optional' => $this->failGrade($gradeRules),
             'total_mark_with_optional' => null,
             'gpa_with_optional' => format2(0),
-            'letter_grade_with_optional' => 'F',
+            'letter_grade_with_optional' => $this->failGrade($gradeRules),
             'result_status' => 'Fail',
             'failed_subject_count' => count($subjects),
             'combination_meta' => [
@@ -359,7 +365,7 @@ class CombinedResultProcessor
             $examSubject = $this->findSubjectInExam($perExam[$exam['exam_id']] ?? null, $subjectId, false);
             if (!$examSubject) continue;
 
-            if (($examSubject['grade'] ?? null) === 'F') {
+            if (($examSubject['grade'] ?? null) === $this->failGrade($gradeRules)) {
                 $anyExamSubjectFailed = true;
             }
 
@@ -412,7 +418,7 @@ class CombinedResultProcessor
         };
 
         if (!$isPass) {
-            $grade = 'F';
+            $grade = $this->failGrade($gradeRules);
             $gradePoint = 0.0;
         }
 
@@ -550,12 +556,12 @@ class CombinedResultProcessor
         // a failed subject always displays grade F for GPA consistency on the mark sheet.
         $isPass = match ($passingRules) {
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
-            'Average (Total Marks)' => $grade !== 'F',
+            'Average (Total Marks)' => $grade !== $this->failGrade($gradeRules),
             default => !in_array(false, $codePassStatus, true), // Average (Short Code), Last Exam Pass/Fail
         };
 
         if (!$isPass) {
-            $grade = 'F';
+            $grade = $this->failGrade($gradeRules);
             $gradePoint = 0.0;
         }
 
@@ -619,6 +625,19 @@ class CombinedResultProcessor
     // GRADE LOOKUP (mirrors ResultCalculator::getGradePoint/getGrade/gpaToLetterGrade)
     // ─────────────────────────────────────────────
 
+    /**
+     * The letter used for a failed result: the grade rule marked result = "Fail"
+     * (so names such as "F" or a localized equivalent come from the grade table, not code).
+     * Falls back to the lowest grade rule if none is marked Fail.
+     */
+    private function failGrade(Collection $gradeRules): string
+    {
+        $rule = $gradeRules->firstWhere('result', 'Fail')
+            ?? $gradeRules->sortBy('grade_point')->first();
+
+        return (string) $rule['grade'];
+    }
+
     private function gpaToLetterGrade($gpa, Collection $gradeRules): string
     {
         foreach ($gradeRules->sortByDesc('grade_point') as $rule) {
@@ -626,7 +645,7 @@ class CombinedResultProcessor
                 return $rule['grade'];
             }
         }
-        return 'F';
+        return $this->failGrade($gradeRules);
     }
 
     private function getGradePoint($percentage, $gradeRules)
@@ -646,6 +665,6 @@ class CombinedResultProcessor
                 return $rule['grade'];
             }
         }
-        return 'F';
+        return $this->failGrade($gradeRules);
     }
 }
