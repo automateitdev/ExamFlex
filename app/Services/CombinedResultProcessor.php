@@ -501,11 +501,13 @@ class CombinedResultProcessor
                     'subject_id' => $partId,
                     'subject_name' => $part['subject_name'] ?? null,
                     'final_mark' => 0.0,
+                    'exam_mark' => 0.0,
                     'grade_point' => 0.0,
                     'part_marks' => [],
                 ];
 
                 $partsData[$partId]['final_mark'] += ((float) ($part['final_mark'] ?? 0)) * $weight;
+                $partsData[$partId]['exam_mark'] += ((float) ($part['exam_mark'] ?? 0)) * $weight;
                 $partsData[$partId]['grade_point'] += ((float) ($part['grade_point'] ?? 0)) * $weight;
 
                 foreach (($part['part_marks'] ?? []) as $code => $mark) {
@@ -532,6 +534,7 @@ class CombinedResultProcessor
             $parts[] = [
                 'subject_id' => $part['subject_id'],
                 'subject_name' => $part['subject_name'],
+                'exam_mark' => round2($part['exam_mark']),
                 'final_mark' => round2($part['final_mark']),
                 'part_marks' => $partPartMarks,
                 'grade' => $this->gpaToLetterGrade($partGradePoint, $gradeRules),
