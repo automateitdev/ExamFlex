@@ -361,6 +361,7 @@ class ResultCalculator
 
             $convertedMark = 0.0;
             $thisPaperConvertedMax = 0.0;
+            $thisPaperFullMark = 0.0; // raw configured full marks of this part (not converted)
 
             foreach ($partMarks as $code => $obtained) {
                 $method = $config['method_of_evaluation'][$code] ?? 'At Actual';
@@ -373,6 +374,7 @@ class ResultCalculator
 
                 $convertedMark += round2(roundMark($converted, $method));
                 $thisPaperConvertedMax += round2(roundMark($maxConverted, $method));
+                $thisPaperFullMark += $totalPart;
 
                 // Aggregate obtained marks and pass requirements by Code (MCQ, CQ, etc.)
                 $combinedPartTotals[$code] = ($combinedPartTotals[$code] ?? 0) + $obtained;
@@ -392,6 +394,7 @@ class ResultCalculator
             return [
                 'subject_id'        => $subjectId,
                 'subject_name'      => $mark['subject_name'],
+                'exam_mark'         => round2($thisPaperFullMark),
                 'part_marks'        => $partMarks,
                 'total_marks'       => collect($partMarks)->sum(),
                 'converted_mark'    => round2($convertedMark),
