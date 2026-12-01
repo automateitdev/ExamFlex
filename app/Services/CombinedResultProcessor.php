@@ -360,6 +360,13 @@ class CombinedResultProcessor
         $weightedParts = [];
         $anyExamSubjectFailed = false;
 
+        // Last Exam Pass/Fail: the last exam's result for this subject decides pass/fail.
+        $lastExam = $exams->last();
+        $lastSubject = $this->findSubjectInExam($perExam[$lastExam['exam_id']] ?? null, $subjectId, false);
+        $lastExamSubjectFailed = $lastSubject !== null
+            && (($lastSubject['grade'] ?? null) === $this->failGrade($gradeRules)
+                || ($lastSubject['is_pass'] ?? true) === false);
+
         foreach ($exams as $exam) {
             $weight = $weights[$exam['exam_id']] ?? 0;
             $examSubject = $this->findSubjectInExam($perExam[$exam['exam_id']] ?? null, $subjectId, false);
@@ -414,6 +421,7 @@ class CombinedResultProcessor
             'Average (Short Code)' => !in_array(false, $codePassStatus, true)
                 && ($overallRequired === null || $finalMark >= $overallRequired),
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
+            'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
             default => $overallRequired === null || $finalMark >= $overallRequired,
         };
 
@@ -469,6 +477,12 @@ class CombinedResultProcessor
         $weightedPassRequirements = [];
         $weightedMaxMark = 0.0;
         $anyExamSubjectFailed = false;
+
+        // Last Exam Pass/Fail: the last exam's result for this combined subject decides pass/fail.
+        $lastExam = $exams->last();
+        $lastCombined = $this->findSubjectInExam($perExam[$lastExam['exam_id']] ?? null, $combinedId, true);
+        $lastExamSubjectFailed = $lastCombined !== null && ($lastCombined['combined_status'] ?? null) === 'Fail';
+
         $partsData = []; // keyed by constituent subject_id (e.g. Bangla 1st / Bangla 2nd)
 
         foreach ($exams as $exam) {
@@ -560,6 +574,7 @@ class CombinedResultProcessor
         $isPass = match ($passingRules) {
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
             'Average (Total Marks)' => $grade !== $this->failGrade($gradeRules),
+            'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
             default => !in_array(false, $codePassStatus, true), // Average (Short Code), Last Exam Pass/Fail
         };
 
