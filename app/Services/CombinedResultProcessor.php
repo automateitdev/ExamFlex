@@ -573,7 +573,8 @@ class CombinedResultProcessor
         // a failed subject always displays grade F for GPA consistency on the mark sheet.
         $isPass = match ($passingRules) {
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
-            'Average (Total Marks)' => $grade !== $this->failGrade($gradeRules),
+            // Only the combined total (raw, averaged across exams) has to reach the combined pass mark.
+            'Average (Total Marks)' => array_sum($weightedPartTotals) >= array_sum($weightedPassRequirements),
             'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
             default => !in_array(false, $codePassStatus, true), // Average (Short Code), Last Exam Pass/Fail
         };
