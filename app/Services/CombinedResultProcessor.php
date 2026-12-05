@@ -412,7 +412,10 @@ class CombinedResultProcessor
         $gradePoint = $this->getGradePoint($rawPercentage, $gradeRules);
         $grade = $this->getGrade($rawPercentage, $gradeRules);
 
-        $overallRequired = isset($config['overall_required']) ? (float) $config['overall_required'] : null;
+        // overall_required is a percentage ("Overall pass mark (%)"), so convert it to marks of this subject.
+        $overallRequired = isset($config['overall_required'])
+            ? round2(((float) $config['overall_required'] / 100) * $totalMaxConverted)
+            : null;
 
         // Pass/fail is decided purely by the selected passing_rules check; the letter grade is a
         // separate percentage-based lookup and does not gate status either direction — except that
