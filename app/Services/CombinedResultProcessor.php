@@ -672,21 +672,31 @@ class CombinedResultProcessor
 
     private function getGradePoint($percentage, $gradeRules)
     {
-        foreach ($gradeRules as $rule) {
-            if ($percentage >= $rule['from_mark'] && $percentage <= $rule['to_mark']) {
-                return $rule['grade_point'];
-            }
-        }
-        return 0.0;
+        $rule = $this->matchGradeRule($percentage, $gradeRules);
+        return $rule ? $rule['grade_point'] : 0.0;
     }
 
     private function getGrade($percentage, $gradeRules)
     {
+        $rule = $this->matchGradeRule($percentage, $gradeRules);
+        return $rule ? $rule['grade'] : $this->failGrade($gradeRules);
+    }
+
+    /**
+     * The grade table can leave gaps between bands (e.g. 59.00 to 60.00), so a percentage such as
+     * 59.5 matches no band. Such a percentage takes the band whose from_mark it has reached.
+     */
+    private function matchGradeRule($percentage, Collection $gradeRules): ?array
+    {
         foreach ($gradeRules as $rule) {
-            if ($percentage >= $rule['from_mark'] && $percentage <= $rule['to_mark']) {
-                return $rule['grade'];
+            if ($percentage >= (float) $rule['from_mark'] && $percentage <= (float) $rule['to_mark']) {
+                return $rule;
             }
         }
-        return $this->failGrade($gradeRules);
+
+        return $gradeRules
+            ->filter(fn($rule) => $percentage >= (float) $rule['from_mark'])
+            ->sortByDesc(fn($rule) => (float) $rule['from_mark'])
+            ->first();
     }
 }
