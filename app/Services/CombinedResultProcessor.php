@@ -443,6 +443,11 @@ class CombinedResultProcessor
             default => $overallRequired === null || $finalMark >= $overallRequired,
         };
 
+        // A subject graded with the fail grade (grade point 0) is a fail, whatever the pass rule says.
+        if ($grade === $this->failGrade($gradeRules)) {
+            $isPass = false;
+        }
+
         if (!$isPass) {
             $grade = $this->failGrade($gradeRules);
             $gradePoint = 0.0;
@@ -597,6 +602,11 @@ class CombinedResultProcessor
             default => !in_array(false, $codePassStatus, true), // Average (Short Code), Last Exam Pass/Fail
         };
 
+        // A combined subject graded with the fail grade (grade point 0) is a fail, whatever the pass rule says.
+        if ($grade === $this->failGrade($gradeRules)) {
+            $isPass = false;
+        }
+
         if (!$isPass) {
             $grade = $this->failGrade($gradeRules);
             $gradePoint = 0.0;
@@ -663,14 +673,16 @@ class CombinedResultProcessor
     // ─────────────────────────────────────────────
 
     /**
-     * The letter used for a failed result: the grade rule marked result = "Fail"
-     * (so names such as "F" or a localized equivalent come from the grade table, not code).
-     * Falls back to the lowest grade rule if none is marked Fail.
+     * The letter used for a failed result: the zero-point grade (lowest grade point) from the
+     * institute's own grade table, so names such as "F", "Rasib" or a localized label come from
+     * the table. The 'result' field is not used: its values differ between schools and madrasahs.
      */
     private function failGrade(Collection $gradeRules): string
     {
+        // Both checks: the row marked result = "Fail" (schools), otherwise the zero-point row (madrasahs
+        // and any table without that marker).
         $rule = $gradeRules->firstWhere('result', 'Fail')
-            ?? $gradeRules->sortBy('grade_point')->first();
+            ?? $gradeRules->sortBy(fn($r) => (float) $r['grade_point'])->first();
 
         return (string) $rule['grade'];
     }
