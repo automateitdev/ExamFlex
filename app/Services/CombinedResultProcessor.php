@@ -190,7 +190,8 @@ class CombinedResultProcessor
         $subjects = [];
         $failedSubjectCount = 0;
         $anySubjectFailedAcrossExams = false;
-        $totalMark = 0.0;
+        $totalMark = 0.0;        // total without 4th subject
+        $optionalMark = 0.0;     // 4th subject mark, added only to the total with 4th
         $totalGP = 0.0;
         $subjectCount = 0;
 
@@ -200,6 +201,12 @@ class CombinedResultProcessor
                 : $this->processSingleSubjectAcrossExams($meta, $exams, $perExam, $weights, $passingRules, $gradeRules, $markConfigs);
 
             $subjects[] = $computed['row'];
+
+            // 4th / only-add-to-total subject: never fails the student, not in GPA or total without 4th.
+            if ($meta['is_add_to_total'] ?? false) {
+                $optionalMark += $computed['final_mark'] ?? 0;
+                continue;
+            }
 
             if (!$computed['is_pass']) {
                 $failedSubjectCount++;
@@ -221,6 +228,7 @@ class CombinedResultProcessor
 
         $gpa = $subjectCount > 0 ? round($totalGP / $subjectCount, 2) : 0.0;
         $totalMark = round2($totalMark);
+        $totalMarkWithOptional = round2($totalMark + $optionalMark);
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
         // A failed student always shows GPA 0 and letter F, whatever the subject-level average.
@@ -237,7 +245,7 @@ class CombinedResultProcessor
             'total_mark_without_optional' => $totalMark,
             'gpa_without_optional' => format2($gpa),
             'letter_grade_without_optional' => $letterGrade,
-            'total_mark_with_optional' => $totalMark,
+            'total_mark_with_optional' => $totalMarkWithOptional,
             'gpa_with_optional' => format2($gpa),
             'letter_grade_with_optional' => $letterGrade,
             'result_status' => $resultStatus,
@@ -316,7 +324,14 @@ class CombinedResultProcessor
                         'is_combined' => false,
                         'subject_id' => $subject['subject_id'],
                         'subject_name' => $subject['subject_name'] ?? null,
+                        'is_add_to_total' => false,
                     ];
+
+                    // The 4th (optional) subject, or one marked only_add_to_total, never fails the student
+                    // and is left out of GPA and total without 4th — it only adds to the total with 4th.
+                    if (($subject['is_optional'] ?? false) || ($subject['only_add_to_total'] ?? false)) {
+                        $groups[$key]['is_add_to_total'] = true;
+                    }
                 }
             }
         }
