@@ -332,7 +332,16 @@ class CombinedResultProcessor
                         'is_combined' => true,
                         'combined_id' => $subject['combined_id'],
                         'combined_name' => $subject['combined_name'] ?? ($subject['combined_subject_name'] ?? null),
+                        'is_uncountable' => false,
+                        'only_add_to_total' => false,
+                        'is_optional' => false,
                     ];
+
+                    foreach (['is_uncountable', 'only_add_to_total', 'is_optional'] as $flag) {
+                        if ($subject[$flag] ?? false) {
+                            $groups[$key][$flag] = true;
+                        }
+                    }
                 } else {
                     $key = 'subject_' . $subject['subject_id'];
                     $groups[$key] ??= [
