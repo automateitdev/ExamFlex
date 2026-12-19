@@ -200,10 +200,25 @@ class CombinedResultProcessor
                 ? $this->processCombinedSubjectAcrossExams($meta, $exams, $perExam, $weights, $passingRules, $gradeRules)
                 : $this->processSingleSubjectAcrossExams($meta, $exams, $perExam, $weights, $passingRules, $gradeRules, $markConfigs);
 
-            $subjects[] = $computed['row'];
+            $subjects[] = array_merge($computed['row'], [
+                'is_uncountable' => $meta['is_uncountable'],
+                'only_add_to_total' => $meta['only_add_to_total'],
+                'is_optional' => $meta['is_optional'],
+            ]);
 
-            // 4th / only-add-to-total subject: never fails the student, not in GPA or total without 4th.
-            if ($meta['is_add_to_total'] ?? false) {
+            // Uncountable: listed on the sheet only; not in pass/fail, GPA or any total.
+            if ($meta['is_uncountable']) {
+                continue;
+            }
+
+            // Only-add-to-total: counts in the total without 4th, but not in pass/fail or GPA.
+            if ($meta['only_add_to_total']) {
+                $totalMark += $computed['final_mark'] ?? 0;
+                continue;
+            }
+
+            // 4th (optional) subject: never fails the student; adds only to the total with 4th.
+            if ($meta['is_optional']) {
                 $optionalMark += $computed['final_mark'] ?? 0;
                 continue;
             }
@@ -324,13 +339,16 @@ class CombinedResultProcessor
                         'is_combined' => false,
                         'subject_id' => $subject['subject_id'],
                         'subject_name' => $subject['subject_name'] ?? null,
-                        'is_add_to_total' => false,
+                        'is_uncountable' => false,
+                        'only_add_to_total' => false,
+                        'is_optional' => false,
                     ];
 
-                    // The 4th (optional) subject, or one marked only_add_to_total, never fails the student
-                    // and is left out of GPA and total without 4th — it only adds to the total with 4th.
-                    if (($subject['is_optional'] ?? false) || ($subject['only_add_to_total'] ?? false)) {
-                        $groups[$key]['is_add_to_total'] = true;
+                    // A flag set in any exam applies to the subject for the whole combined result.
+                    foreach (['is_uncountable', 'only_add_to_total', 'is_optional'] as $flag) {
+                        if ($subject[$flag] ?? false) {
+                            $groups[$key][$flag] = true;
+                        }
                     }
                 }
             }
