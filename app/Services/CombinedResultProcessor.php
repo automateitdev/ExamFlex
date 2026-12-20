@@ -15,6 +15,16 @@ class CombinedResultProcessor
         'Average (Total Marks)',
     ];
 
+    private const ROUNDING_METHODS = [
+        'Without Fraction',
+        'Always Up',
+        'Always Down',
+        'At Actual',
+    ];
+
+    // Combined-exam method_of_evaluation for the current request (null = not sent / old config).
+    private ?string $combinedMethod = null;
+
     public function process(array $payload): array
     {
         $resultRules  = $payload['result_rules'] ?? null;
@@ -23,6 +33,7 @@ class CombinedResultProcessor
         $gradeRules   = collect($payload['grade_rules'] ?? [])->sortByDesc('from_mark');
         $markConfigs  = $payload['mark_configs'] ?? [];
         $students     = $payload['students'] ?? [];
+        $combinedMethod = $payload['method_of_evaluation'] ?? null;
 
         if (!in_array($resultRules, self::RESULT_RULES, true)) {
             return $this->error('result_rules must be Average or Percentage');
@@ -31,6 +42,12 @@ class CombinedResultProcessor
         if (!in_array($passingRules, self::PASSING_RULES, true)) {
             return $this->error('passing_rules must be one of: ' . implode(', ', self::PASSING_RULES));
         }
+
+        if ($combinedMethod !== null && !in_array($combinedMethod, self::ROUNDING_METHODS, true)) {
+            return $this->error('method_of_evaluation must be one of: ' . implode(', ', self::ROUNDING_METHODS));
+        }
+
+        $this->combinedMethod = $combinedMethod;
 
         if ($gradeRules->isEmpty()) {
             return $this->error('Grade rules missing');
@@ -433,7 +450,8 @@ class CombinedResultProcessor
         $codePassStatus = [];
 
         foreach ($weightedParts as $code => $obtained) {
-            $method = $config['method_of_evaluation'][$code] ?? 'At Actual';
+            // Per-code method (mark_configs) wins; else the combined-exam method; else 'At Actual'.
+            $method = $config['method_of_evaluation'][$code] ?? $this->combinedMethod ?? 'At Actual';
             $conversion = (float) ($config['conversion'][$code] ?? 100) / 100.0;
             $totalPart = (float) ($config['total_marks'][$code] ?? 0);
             $passMark = (float) ($config['pass_marks'][$code] ?? 0);
