@@ -417,6 +417,7 @@ class CombinedResultProcessor
         $config = $markConfigs[$subjectId] ?? [];
 
         $weightedParts = [];
+        $weightedExamFinal = 0.0; // each exam's own final_mark, weighted (the Grand Final total)
         $anyExamSubjectFailed = false;
 
         // Last Exam Pass/Fail: the last exam's result for this subject decides pass/fail.
@@ -434,6 +435,8 @@ class CombinedResultProcessor
             if (($examSubject['grade'] ?? null) === $this->failGrade($gradeRules)) {
                 $anyExamSubjectFailed = true;
             }
+
+            $weightedExamFinal += ((float) ($examSubject['final_mark'] ?? 0)) * $weight;
 
             foreach (($examSubject['part_marks'] ?? []) as $code => $mark) {
                 $weightedParts[$code] = ($weightedParts[$code] ?? 0) + ((float) $mark * $weight);
@@ -465,7 +468,10 @@ class CombinedResultProcessor
             $codePassStatus[$code] = $obtained >= $passMark;
         }
 
-        $finalMark = round2($convertedMark);
+        // Total = weighted sum of each exam's final_mark (as the percentage rule requires), then the
+        // rounding method. Re-deriving it from raw part marks re-applied conversion and gave wrong totals.
+        $roundingMethod = $method !== '' ? $method : ($this->combinedMethod ?? 'At Actual');
+        $finalMark = round2(roundMark(round2($weightedExamFinal), $roundingMethod));
         $totalMaxConverted = round2($totalMaxConverted);
 
         $rawPercentage = $totalMaxConverted > 0 ? round(($finalMark / $totalMaxConverted) * 100, 2) : 0;
