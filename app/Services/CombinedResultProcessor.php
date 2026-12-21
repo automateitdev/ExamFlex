@@ -260,7 +260,11 @@ class CombinedResultProcessor
 
         $gpa = $subjectCount > 0 ? round($totalGP / $subjectCount, 2) : 0.0;
         $totalMark = round2($totalMark);
-        $totalMarkWithOptional = round2($totalMark + $optionalMark);
+        // Attendance-assessment + co-curricular marks come per student from the payload. They are added to
+        // the total with additional assessment only; they never affect pass/fail, GPA or subjects.
+        $assessmentAttendanceMark = round2((float) ($student['assessment_attendance_mark'] ?? 0));
+        $cocurricularMark = round2((float) ($student['cocurricular_mark'] ?? 0));
+        $totalMarkWithOptional = round2($totalMark + $optionalMark + $assessmentAttendanceMark + $cocurricularMark);
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
         // A failed student always shows GPA 0 and letter F, whatever the subject-level average.
@@ -278,6 +282,10 @@ class CombinedResultProcessor
             'gpa_without_optional' => format2($gpa),
             'letter_grade_without_optional' => $letterGrade,
             'total_mark_with_optional' => $totalMarkWithOptional,
+            'assessment_attendance_mark' => $assessmentAttendanceMark,
+            'cocurricular_mark' => $cocurricularMark,
+            'assessment_attendance' => $student['assessment_attendance'] ?? null,
+            'cocurricular' => $student['cocurricular'] ?? [],
             'gpa_with_optional' => format2($gpa),
             'letter_grade_with_optional' => $letterGrade,
             'result_status' => $resultStatus,
