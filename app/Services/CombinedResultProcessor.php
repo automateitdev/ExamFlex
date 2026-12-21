@@ -25,6 +25,9 @@ class CombinedResultProcessor
     // Combined-exam method_of_evaluation for the current request (null = not sent / old config).
     private ?string $combinedMethod = null;
 
+    // Combined result rule for the current request (Average / Percentage).
+    private ?string $resultRulesCurrent = null;
+
     public function process(array $payload): array
     {
         $resultRules  = $payload['result_rules'] ?? null;
@@ -48,6 +51,7 @@ class CombinedResultProcessor
         }
 
         $this->combinedMethod = $combinedMethod;
+        $this->resultRulesCurrent = $resultRules;
 
         if ($gradeRules->isEmpty()) {
             return $this->error('Grade rules missing');
@@ -259,6 +263,14 @@ class CombinedResultProcessor
         };
 
         $gpa = $subjectCount > 0 ? round($totalGP / $subjectCount, 2) : 0.0;
+
+        // Average rule: GPA is the average of the exam GPAs (each unrounded), not the Grand Final subject grades.
+        if ($this->resultRulesCurrent === 'Average') {
+            $examAvg = $this->examAverageGpa($exams, $perExam);
+            if ($examAvg !== null) {
+                $gpa = round($examAvg, 2);
+            }
+        }
         $totalMark = round2($totalMark);
         // Attendance-assessment + co-curricular marks come per student from the payload. They are added to
         // the total with additional assessment only; they never affect pass/fail, GPA or subjects.
@@ -725,6 +737,37 @@ class CombinedResultProcessor
                 'highest_mark' => $mark,
             ]);
         }
+    }
+
+    /**
+     * Average of each exam's own GPA. Each exam GPA is the mean of its countable subject grade points
+     * (uncountable, optional and only-add-to-total rows are left out), kept unrounded.
+     */
+    private function examAverageGpa(Collection $exams, array $perExam): ?float
+    {
+        $examGpas = [];
+
+        foreach ($exams as $exam) {
+            $examResult = $perExam[$exam['exam_id']] ?? null;
+            if (!$examResult) continue;
+
+            $sum = 0.0;
+            $count = 0;
+            foreach (($examResult['subjects'] ?? []) as $subject) {
+                if (($subject['is_uncountable'] ?? false) || ($subject['is_optional'] ?? false) || ($subject['only_add_to_total'] ?? false)) {
+                    continue;
+                }
+                $gp = ($subject['is_combined'] ?? false) ? ($subject['combined_grade_point'] ?? 0) : ($subject['grade_point'] ?? 0);
+                $sum += (float) $gp;
+                $count++;
+            }
+
+            if ($count > 0) {
+                $examGpas[] = $sum / $count;
+            }
+        }
+
+        return $examGpas ? array_sum($examGpas) / count($examGpas) : null;
     }
 
     // ─────────────────────────────────────────────
