@@ -289,19 +289,21 @@ class CombinedResultProcessor
             $examResult = $perExam[$exam['exam_id']] ?? null;
             if (!$examResult) continue;
 
-            // Use the exam's own total (optional subject counts only its marks above pass mark).
-            // Fallback: sum of countable subject marks when the exam result has no total.
-            if (isset($examResult['total_mark_with_optional'])) {
-                $examTotal = (float) $examResult['total_mark_with_optional'];
-            } else {
-                $examTotal = 0.0;
-                foreach (($examResult['subjects'] ?? []) as $examSubject) {
-                    if ($examSubject['is_uncountable'] ?? false) continue;
-                    $examTotal += (float) ($examSubject['final_mark'] ?? 0);
-                }
+            // Sum of countable subject marks (optional subject at full marks) - used for the Grand Final total.
+            $subjectSum = 0.0;
+            foreach (($examResult['subjects'] ?? []) as $examSubject) {
+                if ($examSubject['is_uncountable'] ?? false) continue;
+                $subjectSum += (float) ($examSubject['final_mark'] ?? 0);
             }
 
+            // Per-exam total uses the exam's own total (optional subject counts only its marks above pass mark),
+            // falling back to the subject sum when the exam result has no total.
+            $examTotal = isset($examResult['total_mark_with_optional'])
+                ? (float) $examResult['total_mark_with_optional']
+                : $subjectSum;
+
             $examWithAdditional = round2($examTotal + $additionsTotal);
+            $grandExamWithAdditional = round2($subjectSum + $additionsTotal);
             $examTotals[] = [
                 'exam_id' => $exam['exam_id'],
                 'exam_name' => $exam['exam_name'] ?? null,
@@ -318,7 +320,7 @@ class CombinedResultProcessor
                 'total_mark' => round2($examTotal),
                 'total_mark_with_additional_assessment' => $examWithAdditional,
             ];
-            $grandWithAdditional += $examWithAdditional * ($weights[$exam['exam_id']] ?? 0);
+            $grandWithAdditional += $grandExamWithAdditional * ($weights[$exam['exam_id']] ?? 0);
         }
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
