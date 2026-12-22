@@ -276,7 +276,8 @@ class CombinedResultProcessor
         // the total with additional assessment only; they never affect pass/fail, GPA or subjects.
         $assessmentAttendanceMark = round2((float) ($student['assessment_attendance_mark'] ?? 0));
         $cocurricularMark = round2((float) ($student['cocurricular_mark'] ?? 0));
-        $totalMarkWithOptional = round2($totalMark + $optionalMark + $assessmentAttendanceMark + $cocurricularMark);
+        // Assessment marks are not part of total_mark_with_optional; they are added only in total_mark_with_additional_assessment.
+        $totalMarkWithOptional = round2($totalMark + $optionalMark);
 
         // Per-exam totals with additional assessment (4th subject included, uncountable excluded).
         // Grand Final total with additional assessment = per-exam values combined with the exam weights.
@@ -339,7 +340,7 @@ class CombinedResultProcessor
             'gpa_without_optional' => format2($gpa),
             'letter_grade_without_optional' => $letterGrade,
             'total_mark_with_optional' => $totalMarkWithOptional,
-            'total_mark_with_additional_assessment' => $examTotals ? round2($grandWithAdditional) : null,
+            'total_mark_with_additional_assessment' => $examTotals ? round2($totalMarkWithOptional + $additionsTotal) : null,
             'per_exam_results' => $examTotals,
             'semester_totals' => $semesterTotals,
             'assessment_attendance_mark' => $assessmentAttendanceMark,
