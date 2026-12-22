@@ -277,6 +277,31 @@ class CombinedResultProcessor
         $assessmentAttendanceMark = round2((float) ($student['assessment_attendance_mark'] ?? 0));
         $cocurricularMark = round2((float) ($student['cocurricular_mark'] ?? 0));
         $totalMarkWithOptional = round2($totalMark + $optionalMark + $assessmentAttendanceMark + $cocurricularMark);
+
+        // Per-exam totals with additional assessment (4th subject included, uncountable excluded).
+        // Grand Final total with additional assessment = per-exam values combined with the exam weights.
+        // Assessment affects these totals only; GPA and letter grade are not affected.
+        $additionsTotal = $assessmentAttendanceMark + $cocurricularMark;
+        $examTotals = [];
+        $grandWithAdditional = 0.0;
+        foreach ($exams as $exam) {
+            $examResult = $perExam[$exam['exam_id']] ?? null;
+            if (!$examResult) continue;
+
+            $examTotal = 0.0;
+            foreach (($examResult['subjects'] ?? []) as $examSubject) {
+                if ($examSubject['is_uncountable'] ?? false) continue;
+                $examTotal += (float) ($examSubject['final_mark'] ?? 0);
+            }
+
+            $examWithAdditional = round2($examTotal + $additionsTotal);
+            $examTotals[$exam['exam_id']] = [
+                'exam_name' => $exam['exam_name'] ?? null,
+                'total_mark' => round2($examTotal),
+                'total_mark_with_additional_assessment' => $examWithAdditional,
+            ];
+            $grandWithAdditional += $examWithAdditional * ($weights[$exam['exam_id']] ?? 0);
+        }
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
         // A failed student always shows GPA 0 and letter F, whatever the subject-level average.
@@ -294,6 +319,8 @@ class CombinedResultProcessor
             'gpa_without_optional' => format2($gpa),
             'letter_grade_without_optional' => $letterGrade,
             'total_mark_with_optional' => $totalMarkWithOptional,
+            'total_mark_with_additional_assessment' => $examTotals ? round2($grandWithAdditional) : null,
+            'exam_totals' => $examTotals,
             'assessment_attendance_mark' => $assessmentAttendanceMark,
             'cocurricular_mark' => $cocurricularMark,
             'assessment_attendance' => $student['assessment_attendance'] ?? null,
