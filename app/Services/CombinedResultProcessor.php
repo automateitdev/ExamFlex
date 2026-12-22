@@ -298,8 +298,11 @@ class CombinedResultProcessor
             $examTotals[] = [
                 'exam_id' => $exam['exam_id'],
                 'exam_name' => $exam['exam_name'] ?? null,
-                'total_mark' => round2($examTotal),
-                'total_mark_with_additional_assessment' => $examWithAdditional,
+                'sequence' => $exam['sequence'] ?? null,
+                'result' => array_merge($examResult, [
+                    'total_mark' => round2($examTotal),
+                    'total_mark_with_additional_assessment' => $examWithAdditional,
+                ]),
             ];
             $grandWithAdditional += $examWithAdditional * ($weights[$exam['exam_id']] ?? 0);
         }
