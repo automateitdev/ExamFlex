@@ -303,7 +303,17 @@ class CombinedResultProcessor
                 ? (float) $examResult['total_mark_with_optional']
                 : $subjectSum;
 
-            $examWithAdditional = round2($examTotal + $additionsTotal);
+            // Co-curricular marks of THIS exam only (items tagged with exam_id). Falls back to the
+            // student's combined co-curricular mark when the items carry no exam_id.
+            $examCocurricular = $cocurricularMark;
+            $taggedItems = array_filter($student['cocurricular'] ?? [], fn($item) => isset($item['exam_id']));
+            if ($taggedItems) {
+                $examCocurricular = round2(array_sum(array_map(
+                    fn($item) => (float) ($item['obtained_mark'] ?? 0),
+                    array_filter($taggedItems, fn($item) => (int) $item['exam_id'] === (int) $exam['exam_id'])
+                )));
+            }
+            $examWithAdditional = round2($examTotal + $assessmentAttendanceMark + $examCocurricular);
             $grandExamWithAdditional = round2($subjectSum + $additionsTotal);
             $examTotals[] = [
                 'exam_id' => $exam['exam_id'],
