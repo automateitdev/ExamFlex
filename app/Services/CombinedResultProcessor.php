@@ -295,7 +295,8 @@ class CombinedResultProcessor
             }
 
             $examWithAdditional = round2($examTotal + $additionsTotal);
-            $examTotals[$exam['exam_id']] = [
+            $examTotals[] = [
+                'exam_id' => $exam['exam_id'],
                 'exam_name' => $exam['exam_name'] ?? null,
                 'total_mark' => round2($examTotal),
                 'total_mark_with_additional_assessment' => $examWithAdditional,
@@ -320,7 +321,7 @@ class CombinedResultProcessor
             'letter_grade_without_optional' => $letterGrade,
             'total_mark_with_optional' => $totalMarkWithOptional,
             'total_mark_with_additional_assessment' => $examTotals ? round2($grandWithAdditional) : null,
-            'exam_totals' => $examTotals,
+            'per_exam_results' => $examTotals,
             'assessment_attendance_mark' => $assessmentAttendanceMark,
             'cocurricular_mark' => $cocurricularMark,
             'assessment_attendance' => $student['assessment_attendance'] ?? null,
