@@ -239,8 +239,14 @@ class CombinedResultProcessor
             }
 
             // 4th (optional) subject: never fails the student; adds only to the total with 4th.
+            // Failed 4th subject adds nothing; a passed one adds only the marks above 40% (as ResultCalculator).
             if ($meta['is_optional']) {
-                $optionalMark += $computed['final_mark'] ?? 0;
+                if ($computed['is_pass'] ?? false) {
+                    $optionalMark += $this->optionalBonusMark(
+                        (float) ($computed['final_mark'] ?? 0),
+                        $markConfigs[$meta['subject_id']] ?? []
+                    );
+                }
                 continue;
             }
 
@@ -846,6 +852,21 @@ class CombinedResultProcessor
             ?? $gradeRules->sortBy(fn($r) => (float) $r['grade_point'])->first();
 
         return (string) $rule['grade'];
+    }
+
+    /**
+     * Marks of the 4th (optional) subject that count in the total with 4th: final mark minus 40% of the
+     * subject's converted full marks, rounded with the subject's method (same rule as ResultCalculator).
+     */
+    private function optionalBonusMark(float $finalMark, array $config): float
+    {
+        $fullMark = collect($config['total_marks'] ?? [])
+            ->map(fn ($mark, $code) => (float) $mark * (($config['conversion'][$code] ?? 100) / 100))
+            ->sum();
+        $threshold = $fullMark > 0 ? $fullMark * 0.40 : 0;
+        $method = collect($config['method_of_evaluation'] ?? [])->first() ?? 'At Actual';
+
+        return round2(roundMark(max(0, $finalMark - $threshold), $method));
     }
 
     private function gpaToLetterGrade($gpa, Collection $gradeRules): string
