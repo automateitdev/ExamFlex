@@ -289,10 +289,16 @@ class CombinedResultProcessor
             $examResult = $perExam[$exam['exam_id']] ?? null;
             if (!$examResult) continue;
 
-            $examTotal = 0.0;
-            foreach (($examResult['subjects'] ?? []) as $examSubject) {
-                if ($examSubject['is_uncountable'] ?? false) continue;
-                $examTotal += (float) ($examSubject['final_mark'] ?? 0);
+            // Use the exam's own total (optional subject counts only its marks above pass mark).
+            // Fallback: sum of countable subject marks when the exam result has no total.
+            if (isset($examResult['total_mark_with_optional'])) {
+                $examTotal = (float) $examResult['total_mark_with_optional'];
+            } else {
+                $examTotal = 0.0;
+                foreach (($examResult['subjects'] ?? []) as $examSubject) {
+                    if ($examSubject['is_uncountable'] ?? false) continue;
+                    $examTotal += (float) ($examSubject['final_mark'] ?? 0);
+                }
             }
 
             $examWithAdditional = round2($examTotal + $additionsTotal);
