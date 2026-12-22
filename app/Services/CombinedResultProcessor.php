@@ -283,6 +283,7 @@ class CombinedResultProcessor
         // Assessment affects these totals only; GPA and letter grade are not affected.
         $additionsTotal = $assessmentAttendanceMark + $cocurricularMark;
         $examTotals = [];
+        $semesterTotals = [];
         $grandWithAdditional = 0.0;
         foreach ($exams as $exam) {
             $examResult = $perExam[$exam['exam_id']] ?? null;
@@ -303,6 +304,13 @@ class CombinedResultProcessor
                     'total_mark' => round2($examTotal),
                     'total_mark_with_additional_assessment' => $examWithAdditional,
                 ]),
+            ];
+            $semesterTotals[] = [
+                'exam_id' => $exam['exam_id'],
+                'exam_name' => $exam['exam_name'] ?? null,
+                'sequence' => $exam['sequence'] ?? null,
+                'total_mark' => round2($examTotal),
+                'total_mark_with_additional_assessment' => $examWithAdditional,
             ];
             $grandWithAdditional += $examWithAdditional * ($weights[$exam['exam_id']] ?? 0);
         }
@@ -325,6 +333,7 @@ class CombinedResultProcessor
             'total_mark_with_optional' => $totalMarkWithOptional,
             'total_mark_with_additional_assessment' => $examTotals ? round2($grandWithAdditional) : null,
             'per_exam_results' => $examTotals,
+            'semester_totals' => $semesterTotals,
             'assessment_attendance_mark' => $assessmentAttendanceMark,
             'cocurricular_mark' => $cocurricularMark,
             'assessment_attendance' => $student['assessment_attendance'] ?? null,
