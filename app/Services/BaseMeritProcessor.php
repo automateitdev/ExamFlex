@@ -195,6 +195,19 @@ abstract class BaseMeritProcessor
     }
 
     /**
+     * total_mark shown in the merit row: total_mark_with_optional when present, otherwise total_mark.
+     * (Ranking may use a different total, see meritTotal().)
+     */
+    private function displayTotalMark(array $student): float
+    {
+        if (isset($student['total_mark_with_optional'])) {
+            return $this->toFloat($student['total_mark_with_optional']);
+        }
+
+        return $this->toFloat($student['total_mark'] ?? 0);
+    }
+
+    /**
      * Total used for ranking. Semester default: total_mark_with_optional.
      * Subclasses override this to choose their own ranking total.
      */
@@ -383,7 +396,7 @@ abstract class BaseMeritProcessor
                 'student_id'           => $stdId,
                 'student_name'         => $student['student_name'],
                 'roll'                 => $acad['class_roll'] ?? 0,
-                'total_mark'           => $totalMark,
+                'total_mark'           => $this->displayTotalMark($student),
                 'gpa'                  => round($gpa, 2),
                 'gpa_without_optional' => round($this->toFloat($student['gpa_without_optional'] ?? 0), 2),
                 'letter_grade'         => $student['letter_grade_with_optional'] ?? $student['letter_grade'] ?? 'F',
