@@ -397,6 +397,9 @@ abstract class BaseMeritProcessor
                 'student_name'         => $student['student_name'],
                 'roll'                 => $acad['class_roll'] ?? 0,
                 'total_mark'           => $this->displayTotalMark($student),
+                'total_mark_with_additional_assessment' => isset($student['total_mark_with_additional_assessment'])
+                    ? $this->toFloat($student['total_mark_with_additional_assessment'])
+                    : null,
                 'gpa'                  => round($gpa, 2),
                 'gpa_without_optional' => round($this->toFloat($student['gpa_without_optional'] ?? 0), 2),
                 'letter_grade'         => $student['letter_grade_with_optional'] ?? $student['letter_grade'] ?? 'F',
