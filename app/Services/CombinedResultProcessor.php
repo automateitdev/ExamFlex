@@ -536,6 +536,12 @@ class CombinedResultProcessor
         $totalMaxConverted = 0.0;
         $method = '';
         $codePassStatus = [];
+        // Converted marks/max of the is_overall group only (e.g. T.CQ + CQ). Tracked separately from
+        // the subject totals because "Overall pass mark (%)" is a threshold on that group, not on
+        // the subject — see the overall check below.
+        $overallCalc = 0.0;
+        $overallMaxScoped = 0.0;
+        $hasOverallGroup = false;
 
         foreach ($weightedParts as $code => $obtained) {
             // Per-code method (mark_configs) wins; else the combined-exam method; else 'At Actual'.
@@ -544,11 +550,17 @@ class CombinedResultProcessor
             $totalPart = (float) ($config['total_marks'][$code] ?? 0);
             $passMark = (float) ($config['pass_marks'][$code] ?? 0);
 
-            $converted = $obtained * $conversion;
-            $maxConverted = $totalPart * $conversion;
+            $converted = round2(roundMark($obtained * $conversion, $method));
+            $maxConverted = round2(roundMark($totalPart * $conversion, $method));
 
-            $convertedMark += round2(roundMark($converted, $method));
-            $totalMaxConverted += round2(roundMark($maxConverted, $method));
+            $convertedMark += $converted;
+            $totalMaxConverted += $maxConverted;
+
+            if (!empty($config['is_overall'][$code])) {
+                $hasOverallGroup = true;
+                $overallCalc += $converted;
+                $overallMaxScoped += $maxConverted;
+            }
 
             $codePassStatus[$code] = $obtained >= $passMark;
         }
@@ -563,20 +575,38 @@ class CombinedResultProcessor
         $gradePoint = $this->getGradePoint($rawPercentage, $gradeRules);
         $grade = $this->getGrade($rawPercentage, $gradeRules);
 
-        // overall_required is a percentage ("Overall pass mark (%)"), so convert it to marks of this subject.
-        $overallRequired = isset($config['overall_required'])
-            ? round2(((float) $config['overall_required'] / 100) * $totalMaxConverted)
-            : null;
+        // overall_required is a percentage ("Overall pass mark (%)") and it applies to the codes
+        // flagged is_overall, NOT to the subject as a whole — the same rule ExamMarkCalculator
+        // applies per exam. Scoping it to the subject let a student pass the combined exam on a
+        // group they failed in every source exam: averaged T.CQ+CQ of 11.10 against a 16.50 group
+        // requirement, while the 36.80 subject total cleared a subject-wide 33.00.
+        $overallRequiredPercentage = (float) ($config['overall_required'] ?? 0);
+        $overallRequired = null;
+        $overallObtained = null;
+        $overallPass = true;
+
+        if ($overallRequiredPercentage > 0) {
+            if ($hasOverallGroup) {
+                $overallObtained = round2($overallCalc);
+                $overallRequired = round2(($overallRequiredPercentage / 100) * round2($overallMaxScoped));
+            } else {
+                // Payload carries no is_overall flags (pre-fix backend, or a config with none set):
+                // fall back to the previous subject-wide check rather than dropping it entirely.
+                $overallObtained = $finalMark;
+                $overallRequired = round2(($overallRequiredPercentage / 100) * $totalMaxConverted);
+            }
+
+            $overallPass = $overallObtained >= $overallRequired;
+        }
 
         // Pass/fail is decided purely by the selected passing_rules check; the letter grade is a
         // separate percentage-based lookup and does not gate status either direction — except that
         // a failed subject always displays grade F for GPA consistency on the mark sheet.
         $isPass = match ($passingRules) {
-            'Average (Short Code)' => !in_array(false, $codePassStatus, true)
-                && ($overallRequired === null || $finalMark >= $overallRequired),
+            'Average (Short Code)' => !in_array(false, $codePassStatus, true) && $overallPass,
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
             'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
-            default => $overallRequired === null || $finalMark >= $overallRequired,
+            default => $overallPass,
         };
 
         // A subject graded with the fail grade (grade point 0) is a fail, whatever the pass rule says.
@@ -602,6 +632,17 @@ class CombinedResultProcessor
 
         if ($passingRules === 'Average (Short Code)') {
             $row['code_pass_status'] = $codePassStatus;
+        }
+
+        // Stored so a disputed result can be explained from the saved row alone, without
+        // re-deriving the group from mark_configs. 'scoped' false means the payload carried no
+        // is_overall flags and the subject-wide fallback was used.
+        if ($overallRequired !== null) {
+            $row['overall_check'] = [
+                'obtained' => $overallObtained,
+                'required' => $overallRequired,
+                'scoped' => $hasOverallGroup,
+            ];
         }
 
         return [
@@ -637,6 +678,13 @@ class CombinedResultProcessor
         $weightedMaxMark = 0.0;
         $anyExamSubjectFailed = false;
 
+        // is_overall group (e.g. T.CQ + CQ across both papers), on the converted-mark scale.
+        // ResultCalculator resolves it per exam; here it is only weighted, since this payload
+        // carries no mark_configs for the constituent papers.
+        $weightedOverallObtained = 0.0;
+        $weightedOverallRequired = 0.0;
+        $hasOverallGroup = false;
+
         // Last Exam Pass/Fail: the last exam's result for this combined subject decides pass/fail.
         $lastExam = $exams->last();
         $lastCombined = $this->findSubjectInExam($perExam[$lastExam['exam_id']] ?? null, $combinedId, true);
@@ -660,6 +708,14 @@ class CombinedResultProcessor
             }
             foreach (($examCombined['combined_pass_requirements'] ?? []) as $code => $req) {
                 $weightedPassRequirements[$code] = ($weightedPassRequirements[$code] ?? 0) + ((float) $req * $weight);
+            }
+
+            // Null/absent when no code is flagged is_overall, or when the stored result predates
+            // the field — in both cases the overall check is skipped rather than guessed at.
+            if (($examCombined['combined_overall_required'] ?? null) !== null) {
+                $hasOverallGroup = true;
+                $weightedOverallObtained += ((float) ($examCombined['combined_overall_obtained'] ?? 0)) * $weight;
+                $weightedOverallRequired += ((float) $examCombined['combined_overall_required']) * $weight;
             }
 
             $weightedMaxMark += ((float) ($examCombined['total_max_mark'] ?? 0)) * $weight;
@@ -727,15 +783,23 @@ class CombinedResultProcessor
             $codePassStatus[$code] = $obtained >= ($weightedPassRequirements[$code] ?? 0);
         }
 
+        // The is_overall group must also clear its threshold, exactly as in the single-subject path.
+        // Both sides are weighted with the same exam weights, so an identical per-exam requirement
+        // weights back to itself.
+        $overallObtained = $hasOverallGroup ? round2($weightedOverallObtained) : null;
+        $overallRequired = $hasOverallGroup ? round2($weightedOverallRequired) : null;
+        $overallPass = !$hasOverallGroup || $overallObtained >= $overallRequired;
+
         // Pass/fail is decided purely by the selected passing_rules check; the letter grade is a
         // separate percentage-based lookup and does not gate status either direction — except that
         // a failed subject always displays grade F for GPA consistency on the mark sheet.
         $isPass = match ($passingRules) {
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
             // Only the combined total (raw, averaged across exams) has to reach the combined pass mark.
-            'Average (Total Marks)' => array_sum($weightedPartTotals) >= array_sum($weightedPassRequirements),
+            'Average (Total Marks)' => array_sum($weightedPartTotals) >= array_sum($weightedPassRequirements)
+                && $overallPass,
             'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
-            default => !in_array(false, $codePassStatus, true), // Average (Short Code), Last Exam Pass/Fail
+            default => !in_array(false, $codePassStatus, true) && $overallPass, // Average (Short Code)
         };
 
         // A combined subject graded with the fail grade (grade point 0) is a fail, whatever the pass rule says.
@@ -762,6 +826,14 @@ class CombinedResultProcessor
 
         if ($passingRules === 'Average (Short Code)') {
             $row['code_pass_status'] = $codePassStatus;
+        }
+
+        if ($hasOverallGroup) {
+            $row['overall_check'] = [
+                'obtained' => $overallObtained,
+                'required' => $overallRequired,
+                'scoped' => true,
+            ];
         }
 
         return [

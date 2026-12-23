@@ -353,7 +353,14 @@ class ResultCalculator
         $combinedPartTotals = [];
         $combinedPassRequirements = [];
 
-        $parts = $group->map(function ($mark) use ($mark_configs, &$totalObtained, &$totalMaxMark, &$combinedPartTotals, &$combinedPassRequirements) {
+        // "Overall pass mark (%)" applies to the codes flagged is_overall (e.g. T.CQ + CQ), summed
+        // across both papers of the pair. Accumulated in CONVERTED marks, unlike $combinedPartTotals
+        // above which are raw — the two are on different scales and are never compared to each other.
+        $combinedOverallObtained = 0.0;
+        $combinedOverallMax = 0.0;
+        $combinedOverallPercentage = 0.0;
+
+        $parts = $group->map(function ($mark) use ($mark_configs, &$totalObtained, &$totalMaxMark, &$combinedPartTotals, &$combinedPassRequirements, &$combinedOverallObtained, &$combinedOverallMax, &$combinedOverallPercentage) {
             $subjectId = $mark['subject_id'];
             $config    = $mark_configs[$subjectId] ?? [];
             $partMarks = $mark['part_marks'] ?? [];
@@ -368,15 +375,25 @@ class ResultCalculator
                 $totalPart  = (float) ($config['total_marks'][$code] ?? 0);
                 $passMark   = (float) ($config['pass_marks'][$code] ?? 0); // Get pass mark from config
 
-                $converted = $obtained * $conversion;
-                $maxConverted = $totalPart * $conversion;
+                $converted = round2(roundMark($obtained * $conversion, $method));
+                $maxConverted = round2(roundMark($totalPart * $conversion, $method));
 
-                $convertedMark += round2(roundMark($converted, $method));
-                $thisPaperConvertedMax += round2(roundMark($maxConverted, $method));
+                $convertedMark += $converted;
+                $thisPaperConvertedMax += $maxConverted;
 
                 // Aggregate obtained marks and pass requirements by Code (MCQ, CQ, etc.)
                 $combinedPartTotals[$code] = ($combinedPartTotals[$code] ?? 0) + $obtained;
                 $combinedPassRequirements[$code] = ($combinedPassRequirements[$code] ?? 0) + $passMark;
+
+                // Aggregate the is_overall group across both papers of the pair.
+                if (!empty($config['is_overall'][$code])) {
+                    $combinedOverallObtained += $converted;
+                    $combinedOverallMax += $maxConverted;
+                    $combinedOverallPercentage = max(
+                        $combinedOverallPercentage,
+                        (float) ($config['overall_required'] ?? 0)
+                    );
+                }
             }
 
             // ✅ FIX: accumulation শেষে একবার round2 করুন
@@ -424,7 +441,18 @@ class ResultCalculator
             }
         }
 
-        if ($failedByPart) {
+        // 3. APPLY THE OVERALL-GROUP RULE (e.g. T.CQ + CQ of both papers must reach 33% of their
+        //    combined converted max) — the pair-level counterpart of ExamMarkCalculator's overall
+        //    check, which single subjects already get from their per-paper mark entry.
+        $combinedOverallObtained = round2($combinedOverallObtained);
+        $combinedOverallRequired = $combinedOverallPercentage > 0
+            ? round2(($combinedOverallPercentage / 100) * round2($combinedOverallMax))
+            : null;
+
+        $failedByOverall = $combinedOverallRequired !== null
+            && $combinedOverallObtained < $combinedOverallRequired;
+
+        if ($failedByPart || $failedByOverall) {
             $combinedGradePoint = 0.00;
             $combinedGrade = $this->failGradeLabel($gradeRules);
         }
@@ -446,7 +474,12 @@ class ResultCalculator
             'is_uncountable'        => false,
             // Added for debugging/transparency in UI
             'combined_part_totals'  => $combinedPartTotals,
-            'combined_pass_requirements' => $combinedPassRequirements
+            'combined_pass_requirements' => $combinedPassRequirements,
+            // Converted-mark scale (not the raw scale of combined_part_totals above). Consumed by
+            // CombinedResultProcessor, which cannot recompute them — it carries no mark_configs
+            // for the constituent papers. Null when no code is flagged is_overall.
+            'combined_overall_obtained'  => $combinedOverallObtained,
+            'combined_overall_required'  => $combinedOverallRequired,
         ];
     }
 
