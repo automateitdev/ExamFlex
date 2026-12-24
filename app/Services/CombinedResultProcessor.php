@@ -239,9 +239,17 @@ class CombinedResultProcessor
             }
 
             // 4th (optional) subject: never fails the student; adds only to the total with 4th.
-            // Bonus is worked out per exam (passed exams only: marks above 40%) and combined with the exam weights.
             if ($meta['is_optional']) {
-                $optionalMark += $this->optionalBonusAcrossExams($meta, $exams, $perExam, $weights, $markConfigs);
+                if ($passingRules === 'Average (Total Marks)') {
+                    // Bonus worked out per exam (each exam's own 4th-subject bonus), combined with the exam weights.
+                    $optionalMark += $this->optionalBonusAcrossExams($meta, $exams, $perExam, $weights, $markConfigs);
+                } elseif ($computed['is_pass'] ?? false) {
+                    // Other rules: failed 4th subject adds nothing; a passed one adds marks above 40% of the combined row.
+                    $optionalMark += $this->optionalBonusMark(
+                        (float) ($computed['final_mark'] ?? 0),
+                        $markConfigs[$meta['subject_id']] ?? []
+                    );
+                }
                 continue;
             }
 
@@ -934,11 +942,21 @@ class CombinedResultProcessor
         $config = $markConfigs[$meta['subject_id']] ?? [];
         $bonus = 0.0;
         foreach ($exams as $exam) {
-            $subject = $this->findSubjectInExam($perExam[$exam['exam_id']] ?? null, $meta['subject_id'], false);
-            if (!$subject || !($subject['is_pass'] ?? false)) continue;
+            $examResult = $perExam[$exam['exam_id']] ?? null;
+            $weight = $weights[$exam['exam_id']] ?? 0;
 
-            $bonus += ($weights[$exam['exam_id']] ?? 0)
-                * $this->optionalBonusMark((float) ($subject['final_mark'] ?? 0), $config);
+            // Preferred: the exam's own bonus as ResultCalculator computed it (total with 4th − total without 4th).
+            if (isset($examResult['total_mark_with_optional'], $examResult['total_mark_without_optional'])) {
+                $examBonus = (float) $examResult['total_mark_with_optional'] - (float) $examResult['total_mark_without_optional'];
+                $bonus += $weight * max(0, $examBonus);
+                continue;
+            }
+
+            // Fallback: the 4th subject's own row, counted when its grade point is above 0 (as ResultCalculator).
+            $subject = $this->findSubjectInExam($examResult, $meta['subject_id'], false);
+            if (!$subject || (float) ($subject['grade_point'] ?? 0) <= 0) continue;
+
+            $bonus += $weight * $this->optionalBonusMark((float) ($subject['final_mark'] ?? 0), $config);
         }
 
         return round2($bonus);
