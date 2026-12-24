@@ -632,6 +632,10 @@ class CombinedResultProcessor
             'Average (Short Code)' => !in_array(false, $codePassStatus, true) && $overallPass,
             'Subject Wise Pass/Fail' => !$anyExamSubjectFailed,
             'Last Exam Pass/Fail' => !$lastExamSubjectFailed,
+            // Only the subject's total mark has to reach the pass mark (overall_required % of its full marks).
+            'Average (Total Marks)' => $overallRequiredPercentage > 0
+                ? round2($finalMark) >= round2(($overallRequiredPercentage / 100) * $totalMaxConverted)
+                : true,
             default => $overallPass,
         };
 
