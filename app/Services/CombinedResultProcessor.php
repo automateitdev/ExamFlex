@@ -215,6 +215,7 @@ class CombinedResultProcessor
         $optionalMark = 0.0;     // 4th subject mark, added only to the total with 4th
         $optionalGpBonus = 0.0;  // 4th subject grade point above 2.00 (ResultCalculator's GPA-with-optional bonus)
         $totalGP = 0.0;
+        $requiredTotal = 0.0;    // summed pass requirement of the countable subjects (Average (Total Marks))
         $subjectCount = 0;
 
         foreach ($subjectGroups as $meta) {
@@ -270,11 +271,14 @@ class CombinedResultProcessor
             $totalMark += $computed['final_mark'] ?? 0;
             $totalGP += $computed['grade_point'] ?? 0;
             $subjectCount++;
+            $requiredTotal += $this->weightedRequirementAcrossExams($meta, $exams, $perExam, $weights);
         }
 
         $resultStatus = match ($passingRules) {
             'Last Exam Pass/Fail' => $lastExamPassed ? 'Pass' : 'Fail',
             'Subject Wise Pass/Fail' => ($anySubjectFailedAcrossExams || $failedSubjectCount > 0) ? 'Fail' : 'Pass',
+            // Only the total marks decide: the countable total must reach the summed pass requirement.
+            'Average (Total Marks)' => round2($totalMark) + 0.0001 >= round2($requiredTotal) ? 'Pass' : 'Fail',
             default => $failedSubjectCount > 0 ? 'Fail' : 'Pass',
         };
 
@@ -949,9 +953,33 @@ class CombinedResultProcessor
     }
 
     /**
-     * Marks of the 4th (optional) subject that count in the total with 4th: final mark minus 40% of the
-     * subject's converted full marks, rounded with the subject's method (same rule as ResultCalculator).
+     * A subject's pass requirement as a weighted total across the exams: the combined pass requirements
+     * for a combined subject, or the overall_check requirement for a single subject. Uncountable and
+     * optional subjects are not counted.
      */
+    private function weightedRequirementAcrossExams(array $meta, Collection $exams, array $perExam, array $weights): float
+    {
+        if (($meta['is_uncountable'] ?? false) || ($meta['is_optional'] ?? false) || ($meta['only_add_to_total'] ?? false)) {
+            return 0.0;
+        }
+
+        $requirement = 0.0;
+        foreach ($exams as $exam) {
+            $weight = $weights[$exam['exam_id']] ?? 0;
+            $examResult = $perExam[$exam['exam_id']] ?? null;
+            if ($meta['is_combined']) {
+                $row = $this->findSubjectInExam($examResult, $meta['combined_id'], true);
+                $required = array_sum(array_map('floatval', $row['combined_pass_requirements'] ?? []));
+            } else {
+                $row = $this->findSubjectInExam($examResult, $meta['subject_id'], false);
+                $required = (float) ($row['overall_check']['required'] ?? 0);
+            }
+            $requirement += $required * $weight;
+        }
+
+        return $requirement;
+    }
+
     /**
      * Optional (4th) subject bonus for a combined result: each exam's own bonus (only where that exam's
      * 4th subject is passed), combined with the exam weights, as the combined totals are.
@@ -981,6 +1009,10 @@ class CombinedResultProcessor
         return round2($bonus);
     }
 
+    /**
+     * Marks of the 4th (optional) subject that count in the total with 4th: final mark minus 40% of the
+     * subject's converted full marks, rounded with the subject's method (same rule as ResultCalculator).
+     */
     private function optionalBonusMark(float $finalMark, array $config): float
     {
         $fullMark = collect($config['total_marks'] ?? [])
