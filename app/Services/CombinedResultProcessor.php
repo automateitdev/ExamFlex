@@ -239,14 +239,9 @@ class CombinedResultProcessor
             }
 
             // 4th (optional) subject: never fails the student; adds only to the total with 4th.
-            // Failed 4th subject adds nothing; a passed one adds only the marks above 40% (as ResultCalculator).
+            // Bonus is worked out per exam (passed exams only: marks above 40%) and combined with the exam weights.
             if ($meta['is_optional']) {
-                if ($computed['is_pass'] ?? false) {
-                    $optionalMark += $this->optionalBonusMark(
-                        (float) ($computed['final_mark'] ?? 0),
-                        $markConfigs[$meta['subject_id']] ?? []
-                    );
-                }
+                $optionalMark += $this->optionalBonusAcrossExams($meta, $exams, $perExam, $weights, $markConfigs);
                 continue;
             }
 
@@ -930,6 +925,25 @@ class CombinedResultProcessor
      * Marks of the 4th (optional) subject that count in the total with 4th: final mark minus 40% of the
      * subject's converted full marks, rounded with the subject's method (same rule as ResultCalculator).
      */
+    /**
+     * Optional (4th) subject bonus for a combined result: each exam's own bonus (only where that exam's
+     * 4th subject is passed), combined with the exam weights, as the combined totals are.
+     */
+    private function optionalBonusAcrossExams(array $meta, Collection $exams, array $perExam, array $weights, array $markConfigs): float
+    {
+        $config = $markConfigs[$meta['subject_id']] ?? [];
+        $bonus = 0.0;
+        foreach ($exams as $exam) {
+            $subject = $this->findSubjectInExam($perExam[$exam['exam_id']] ?? null, $meta['subject_id'], false);
+            if (!$subject || !($subject['is_pass'] ?? false)) continue;
+
+            $bonus += ($weights[$exam['exam_id']] ?? 0)
+                * $this->optionalBonusMark((float) ($subject['final_mark'] ?? 0), $config);
+        }
+
+        return round2($bonus);
+    }
+
     private function optionalBonusMark(float $finalMark, array $config): float
     {
         $fullMark = collect($config['total_marks'] ?? [])
