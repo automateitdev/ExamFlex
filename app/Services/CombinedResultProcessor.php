@@ -213,7 +213,6 @@ class CombinedResultProcessor
         $anySubjectFailedAcrossExams = false;
         $totalMark = 0.0;        // total without 4th subject
         $optionalMark = 0.0;     // 4th subject mark, added only to the total with 4th
-        $optionalGpBonus = 0.0;  // 4th subject grade point above 2.00 (ResultCalculator's GPA-with-optional bonus)
         $totalGP = 0.0;
         $subjectCount = 0;
 
@@ -241,12 +240,6 @@ class CombinedResultProcessor
 
             // 4th (optional) subject: never fails the student; adds only to the total with 4th.
             if ($meta['is_optional']) {
-                // GPA with 4th subject: the 4th subject's grade point above 2.00 is added (only when it has a grade point).
-                $optGp = (float) ($computed['grade_point'] ?? 0);
-                if ($optGp > 0) {
-                    $optionalGpBonus += max(0, $optGp - 2.00);
-                }
-
                 if ($passingRules === 'Average (Total Marks)') {
                     // Bonus worked out per exam (each exam's own 4th-subject bonus), combined with the exam weights.
                     $optionalMark += $this->optionalBonusAcrossExams($meta, $exams, $perExam, $weights, $markConfigs);
@@ -351,22 +344,10 @@ class CombinedResultProcessor
         }
         $letterGrade = $this->gpaToLetterGrade($gpa, $gradeRules);
 
-        // GPA with 4th subject (ResultCalculator rule): base GPA + 4th-subject bonus / subject count, capped at the max grade point.
-        $baseGpa = $this->resultRulesCurrent === 'Average' && isset($examAvg) && $examAvg !== null
-            ? $examAvg
-            : ($subjectCount > 0 ? $totalGP / $subjectCount : 0.0);
-        $maxGradePoint = (float) collect($gradeRules)->max('grade_point');
-        $gpaWithOptional = $subjectCount > 0
-            ? min(round($baseGpa + $optionalGpBonus / $subjectCount, 2), $maxGradePoint)
-            : 0.0;
-        $letterWithOptional = $this->gpaToLetterGrade($gpaWithOptional, $gradeRules);
-
         // A failed student always shows GPA 0 and letter F, whatever the subject-level average.
         if ($resultStatus === 'Fail') {
             $gpa = 0.0;
             $letterGrade = $this->failGrade($gradeRules);
-            $gpaWithOptional = 0.0;
-            $letterWithOptional = $letterGrade;
         }
 
         return [
@@ -385,8 +366,8 @@ class CombinedResultProcessor
             'cocurricular_mark' => $cocurricularMark,
             'assessment_attendance' => $student['assessment_attendance'] ?? null,
             'cocurricular' => $student['cocurricular'] ?? [],
-            'gpa_with_optional' => format2($gpaWithOptional),
-            'letter_grade_with_optional' => $letterWithOptional,
+            'gpa_with_optional' => format2($gpa),
+            'letter_grade_with_optional' => $letterGrade,
             'result_status' => $resultStatus,
             'failed_subject_count' => $failedSubjectCount,
             'combination_meta' => ['missing_in_exams' => []],
