@@ -467,7 +467,16 @@ abstract class BaseMeritProcessor
         $gpaPriority  = $this->isGradePointBased($meritType);
 
         return $results
-            ->groupBy(fn($s) => $academicDetails[$s['student_id']][$field] ?? 'unknown')
+            ->groupBy(function ($s) use ($field, $academicDetails, $studentDetails) {
+                // gender and religion live in student_details; shift/section/group in academic_details.
+                if ($field === 'gender') {
+                    return $studentDetails[$s['student_id']]['student_gender'] ?? 'unknown';
+                }
+                if ($field === 'religion') {
+                    return $studentDetails[$s['student_id']]['student_religion'] ?? 'unknown';
+                }
+                return $academicDetails[$s['student_id']][$field] ?? 'unknown';
+            })
             ->flatMap(function (Collection $groupStudents) use (
                 $sequential,
                 $gpaPriority,
